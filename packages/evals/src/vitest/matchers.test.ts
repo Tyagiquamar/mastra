@@ -73,6 +73,31 @@ describe('eval matchers', () => {
     it('supports negated matchers', () => {
       expect(makeResult()).not.toHaveScoreAbove('relevance', 0.9);
     });
+
+    it('fails a negated matcher when the scorer name is unknown (#32170)', () => {
+      expect(() => expect(makeResult()).not.toHaveScoreAbove('toxicty', 0.2)).toThrowError(
+        /scorer "toxicty" not found/,
+      );
+      expect(() => expect(makeResult()).not.toHaveScoreBelow('toxicty', 0.2)).toThrowError(
+        /scorer "toxicty" not found/,
+      );
+    });
+
+    it('fails a negated matcher when the result was not awaited (#32170)', () => {
+      const pending = Promise.resolve(makeResult());
+      expect(() => expect(pending).not.toHaveScoreAbove('relevance', 0.2)).toThrowError(/expected a RunEvalsResult/);
+    });
+
+    it('finds scorers whose id contains dots via exact key lookup (#32170)', () => {
+      const result = makeResult({ scores: { 'judge-gpt-4.1': 0.9 } as any });
+      expect(result).toHaveScoreAbove('judge-gpt-4.1', 0.5);
+      expect(result).toHaveScoreBelow('judge-gpt-4.1', 0.95);
+    });
+
+    it('prefers the exact scorer key over a dotted path (#32170)', () => {
+      const result = makeResult({ scores: { agent: { quality: 0.4 }, 'agent.quality': 0.9 } as any });
+      expect(result).toHaveScoreAbove('agent.quality', 0.5);
+    });
   });
 
   describe('toPassGates', () => {
@@ -90,6 +115,10 @@ describe('eval matchers', () => {
 
     it('fails when no gates were configured', () => {
       expect(() => expect(makeResult()).toPassGates()).toThrowError(/no gates were configured/);
+    });
+
+    it('fails a negated matcher when no gates were configured (#32170)', () => {
+      expect(() => expect(makeResult()).not.toPassGates()).toThrowError(/no gates were configured/);
     });
   });
 
@@ -116,6 +145,10 @@ describe('eval matchers', () => {
 
     it('fails when no thresholds were configured', () => {
       expect(() => expect(makeResult()).toPassThresholds()).toThrowError(/no scorer thresholds were configured/);
+    });
+
+    it('fails a negated matcher when no thresholds were configured (#32170)', () => {
+      expect(() => expect(makeResult()).not.toPassThresholds()).toThrowError(/no scorer thresholds were configured/);
     });
   });
 });

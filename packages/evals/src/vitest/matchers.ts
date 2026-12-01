@@ -45,15 +45,21 @@ function isRunEvalsResult(value: unknown): value is RunEvalsResult {
   );
 }
 
-function invalidReceived(matcherName: string, received: unknown) {
-  return {
-    pass: false,
-    message: () =>
-      `${matcherName} expected a RunEvalsResult (the return value of runEvals), received: ${JSON.stringify(received)}`,
-  };
+function invalidReceived(matcherName: string, received: unknown): never {
+  throw new Error(
+    `${matcherName} expected a RunEvalsResult (the return value of runEvals), received: ${JSON.stringify(received)}`,
+  );
+}
+
+function scorerNotFound(matcherName: string, scorerName: string, scores: Record<string, any>): never {
+  throw new Error(
+    `${matcherName}: scorer "${scorerName}" not found in result. Available scorers: ${availableScorers(scores).join(', ') || '(none)'}`,
+  );
 }
 
 function lookupScore(scores: Record<string, any>, scorerName: string): number | undefined {
+  const exact = scores[scorerName];
+  if (typeof exact === 'number') return exact;
   const direct = scorerName.split('.').reduce<any>((acc, key) => (acc == null ? undefined : acc[key]), scores);
   return typeof direct === 'number' ? direct : undefined;
 }
@@ -88,11 +94,7 @@ export const evalMatchers = {
     if (!isRunEvalsResult(received)) return invalidReceived('toHaveScoreAbove', received);
     const score = lookupScore(received.scores, scorerName);
     if (score === undefined) {
-      return {
-        pass: false,
-        message: () =>
-          `scorer "${scorerName}" not found in result. Available scorers: ${availableScorers(received.scores).join(', ') || '(none)'}`,
-      };
+      scorerNotFound('toHaveScoreAbove', scorerName, received.scores);
     }
     return {
       pass: score > min,
@@ -107,11 +109,7 @@ export const evalMatchers = {
     if (!isRunEvalsResult(received)) return invalidReceived('toHaveScoreBelow', received);
     const score = lookupScore(received.scores, scorerName);
     if (score === undefined) {
-      return {
-        pass: false,
-        message: () =>
-          `scorer "${scorerName}" not found in result. Available scorers: ${availableScorers(received.scores).join(', ') || '(none)'}`,
-      };
+      scorerNotFound('toHaveScoreBelow', scorerName, received.scores);
     }
     return {
       pass: score < max,
@@ -131,10 +129,7 @@ export const evalMatchers = {
       ),
     ];
     if (gates.length === 0) {
-      return {
-        pass: false,
-        message: () => `no gates were configured on this eval run`,
-      };
+      throw new Error(`toPassGates: no gates were configured on this eval run`);
     }
     const failed = gates.filter(g => !g.passed);
     return {
@@ -155,10 +150,7 @@ export const evalMatchers = {
       ),
     ];
     if (thresholds.length === 0) {
-      return {
-        pass: false,
-        message: () => `no scorer thresholds were configured on this eval run`,
-      };
+      throw new Error(`toPassThresholds: no scorer thresholds were configured on this eval run`);
     }
     const failed = thresholds.filter(t => !t.passed);
     return {
