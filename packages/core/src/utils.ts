@@ -204,13 +204,21 @@ export async function* maskStreamTags(
       }
 
       isMasking = true;
-      chunkHandled = true;
       // Look for the close only from the opener on, so a literal "</tag>" before it can't end masking early
       fullContent = pending.slice(found.prefix.length);
       // text before the start tag, ex "o <tag_name", should be yielded and not masked. Whitespace is kept too, so the
       // output doesn't depend on whether the opener arrived split (where the prefix was already released) or whole.
       toYieldBeforeMaskedStartTag = found.prefix;
       onStart?.();
+      if (!fullContent.includes(closeTag)) {
+        if (toYieldBeforeMaskedStartTag) {
+          yield toYieldBeforeMaskedStartTag;
+          toYieldBeforeMaskedStartTag = '';
+        }
+        chunkHandled = true;
+        continue;
+      }
+      chunkHandled = true;
     }
 
     while (isMasking && fullContent.includes(closeTag)) {
