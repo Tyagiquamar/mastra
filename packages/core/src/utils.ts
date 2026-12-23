@@ -183,6 +183,7 @@ export async function* maskStreamTags(
     fullContent += chunk;
 
     let toYieldBeforeMaskedStartTag = ``;
+    let chunkHandled = false;
     if (!isMasking) {
       const pending = buffer + chunk;
       buffer = '';
@@ -203,6 +204,7 @@ export async function* maskStreamTags(
       }
 
       isMasking = true;
+      chunkHandled = true;
       // Look for the close only from the opener on, so a literal "</tag>" before it can't end masking early
       fullContent = pending.slice(found.prefix.length);
       // text before the start tag, ex "o <tag_name", should be yielded and not masked. Whitespace is kept too, so the
@@ -211,45 +213,47 @@ export async function* maskStreamTags(
       onStart?.();
     }
 
-    // Check if we should stop masking chunks (since the content includes the closing </tag>)
-    if (isMasking && fullContent.includes(closeTag)) {
+    while (isMasking && fullContent.includes(closeTag)) {
+      chunkHandled = true;
       onMask?.(chunk);
       onEnd?.();
       isMasking = false;
       const lastFullContent = fullContent;
-      fullContent = ``; // reset to handle streams with multiple full tags that have text inbetween
+      fullContent = ``;
 
       if (toYieldBeforeMaskedStartTag) {
         yield toYieldBeforeMaskedStartTag;
+        toYieldBeforeMaskedStartTag = ``;
       }
 
       const textUntilEndTag = trimAfterDelimiter(lastFullContent, closeTag);
-      let pending = lastFullContent;
-      if (textUntilEndTag !== lastFullContent) {
-        pending = lastFullContent.slice(textUntilEndTag.length);
-      } else {
-        pending = '';
-      }
+      let pending =
+        textUntilEndTag !== lastFullContent ? lastFullContent.slice(textUntilEndTag.length) : '';
 
       while (pending.length > 0) {
         const found = findOpenTag(pending);
         if (found.kind === 'text') {
           yield pending;
+          pending = '';
           break;
         }
         if (found.kind === 'partial') {
           if (found.prefix) yield found.prefix;
           buffer = found.rest ?? '';
           isBuffering = true;
+          pending = '';
           break;
         }
         isMasking = true;
         if (found.prefix) yield found.prefix;
         fullContent = pending.slice(found.prefix.length);
         onStart?.();
+        pending = '';
         break;
       }
+    }
 
+    if (chunkHandled) {
       continue;
     }
 
