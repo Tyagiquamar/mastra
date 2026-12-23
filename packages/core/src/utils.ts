@@ -223,10 +223,31 @@ export async function* maskStreamTags(
         yield toYieldBeforeMaskedStartTag;
       }
 
-      // check to see if we have a partial chunk outside the close tag. if we do we need to yield it so it isn't swallowed with the masked text
       const textUntilEndTag = trimAfterDelimiter(lastFullContent, closeTag);
+      let pending = lastFullContent;
       if (textUntilEndTag !== lastFullContent) {
-        yield lastFullContent.replace(textUntilEndTag, ``);
+        pending = lastFullContent.slice(textUntilEndTag.length);
+      } else {
+        pending = '';
+      }
+
+      while (pending.length > 0) {
+        const found = findOpenTag(pending);
+        if (found.kind === 'text') {
+          yield pending;
+          break;
+        }
+        if (found.kind === 'partial') {
+          if (found.prefix) yield found.prefix;
+          buffer = found.rest ?? '';
+          isBuffering = true;
+          break;
+        }
+        isMasking = true;
+        if (found.prefix) yield found.prefix;
+        fullContent = pending.slice(found.prefix.length);
+        onStart?.();
+        break;
       }
 
       continue;

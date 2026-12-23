@@ -148,6 +148,12 @@ describe('maskStreamTags', () => {
     expect(await collectStream(masked)).toBe('Start  middle  end');
   });
 
+  it('should mask multiple tag pairs in a single chunk', async () => {
+    const input = ['Start <secret>hidden1</secret> middle <secret>hidden2</secret> end'];
+    const masked = maskStreamTags(makeStream(input), 'secret');
+    expect(await collectStream(masked)).toBe('Start  middle  end');
+  });
+
   it('should not mask content for different tags', async () => {
     const input = ['Hello ', '<other>visible</other>', ' world'];
     const masked = maskStreamTags(makeStream(input), 'secret');
